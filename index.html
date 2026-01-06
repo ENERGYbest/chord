@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chord Pro: คือเธอเท่านั้น (Fixed Alignment)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500&family=Roboto+Mono:wght@700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+
+    <style>
+        :root {
+            --bg-color: #000000;
+            --surface-color: #1a1a1a;
+            --text-color: #e0e0e0;
+            --chord-color: #ffc107; /* สีเหลืองทองชัดๆ */
+            --section-color: #0dcaf0;
+            --base-font-size: 18px; /* เพิ่มขนาดตั้งต้นให้อ่านง่ายขึ้น */
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Prompt', sans-serif;
+            padding-bottom: 240px;
+            font-size: var(--base-font-size);
+            overflow-x: hidden;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        /* --- Print Mode --- */
+        @media print {
+            .top-toolbar, .control-bar, #youtubeContainer, .toast-notification { display: none !important; }
+            body { background-color: #fff; color: #000; padding: 0; }
+            .chord { color: #000 !important; }
+            .lyrics { color: #333 !important; }
+        }
+
+        /* --- Toolbar --- */
+        .top-toolbar {
+            position: sticky; top: 0;
+            background: rgba(0, 0, 0, 0.95);
+            padding: 10px 15px;
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid #333; z-index: 900;
+        }
+        .tool-btn {
+            background: var(--surface-color); border: 1px solid #444; color: #aaa;
+            width: 40px; height: 40px; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center; margin-left: 5px;
+        }
+        .tool-btn.active { background: var(--chord-color); color: #000; border-color: var(--chord-color); }
+
+        /* --- Content Layout --- */
+        .content-area {
+            padding: 10px 20px;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .section-name {
+            color: var(--section-color); font-size: 0.8em;
+            margin-top: 35px; margin-bottom: 10px;
+            text-transform: uppercase; letter-spacing: 1px; font-weight: 600;
+            border-left: 3px solid var(--section-color); padding-left: 10px;
+        }
+
+        .lyric-line {
+            display: flex; flex-wrap: wrap; align-items: flex-end;
+            margin-bottom: 8px; /* ระยะห่างบรรทัด */
+            line-height: 1.2;
+        }
+
+        /* Pair Logic: จัดการการเรียงตัว */
+        .pair {
+            display: flex; flex-direction: column;
+            margin-right: 0px; /* ชิดติดกัน */
+            margin-bottom: 5px;
+            /* Hack: ถ้าคอร์ดยาวกว่าเนื้อร้อง ให้เนื้อร้องถัดไปไม่ห่างเกินไป */
+            position: relative; 
+        }
+
+        .chord {
+            color: var(--chord-color);
+            font-family: 'Roboto Mono', monospace;
+            font-weight: bold; 
+            font-size: 0.95em; /* ลดขนาดคอร์ดนิดนึงไม่ให้ดันที่เยอะเกิน */
+            margin-bottom: 2px;
+            cursor: pointer;
+            white-space: pre;
+            min-height: 1.2em;
+            line-height: 1;
+        }
+
+        .lyrics {
+            font-size: 1.1em;
+            color: #ddd;
+            white-space: nowrap; /* ห้ามตัดคำในก้อนตัวเอง */
+        }
+        
+        /* Spacing fixes for specific visual clarity */
+        .space-block { width: 10px; } /* เว้นวรรคเปล่าๆ */
+
+        /* --- YT Player --- */
+        #youtubeContainer {
+            position: fixed; bottom: 200px; right: 20px;
+            width: 200px; height: 115px; background: #000;
+            border: 2px solid #333; border-radius: 8px;
+            overflow: hidden; z-index: 800; display: none;
+        }
+        .close-yt {
+            position: absolute; top: 0; right: 0;
+            background: red; color: white; border: none;
+            width: 20px; height: 20px; font-size: 12px; cursor: pointer;
+        }
+
+        /* --- Control Bar --- */
+        .control-bar {
+            position: fixed; bottom: 0; left: 0; width: 100%;
+            background: rgba(15, 15, 15, 0.98); border-top: 1px solid #333;
+            padding: 15px 10px; z-index: 1000;
+        }
+        .btn-play-lg {
+            width: 65px; height: 65px; border-radius: 50%;
+            font-size: 1.8rem; border: 3px solid rgba(255,255,255,0.1);
+            background: #ffc107; color: #000;
+            box-shadow: 0 0 15px rgba(255, 193, 7, 0.3);
+        }
+        .control-panel {
+            background: #2a2a2a; border-radius: 10px; padding: 5px 12px;
+            height: 100%; display: flex; flex-direction: column; justify-content: center;
+        }
+        input[type=range] { width: 100%; height: 4px; accent-color: var(--chord-color); }
+
+        .toast-notification {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.8); color: white; padding: 15px 25px;
+            border-radius: 30px; z-index: 2000; opacity: 0; pointer-events: none;
+            transition: opacity 0.3s;
+        }
+        .toast-show { opacity: 1; }
+    </style>
+</head>
+<body>
+
+    <div id="toast" class="toast-notification"><i class="fas fa-check"></i> Saved</div>
+
+    <div class="top-toolbar">
+        <div class="fw-bold text-white"><i class="fas fa-guitar text-warning me-2"></i>ChordPro</div>
+        <div class="d-flex gap-1">
+            <button class="tool-btn" onclick="toggleFullscreen()"><i class="fas fa-expand"></i></button>
+            <button class="tool-btn" onclick="toggleYoutube()"><i class="fab fa-youtube"></i></button>
+            <button class="tool-btn" id="btnMetronome" onclick="toggleMetronome()"><i class="fas fa-stopwatch"></i></button>
+            <button class="tool-btn" onclick="adjustFont(1)"><i class="fas fa-font"></i>+</button>
+        </div>
+    </div>
+
+    <div id="youtubeContainer">
+        <button class="close-yt" onclick="toggleYoutube()">×</button>
+        <iframe width="100%" height="100%" src="https://www.youtube.com/embed/5HwXvR_lQnQ?enablejsapi=1" frameborder="0" allowfullscreen></iframe>
+    </div>
+
+    <div class="content-area">
+        <div class="text-center py-3 border-bottom border-dark mb-3">
+            <h2 class="text-white fw-bold m-0">คือเธอเท่านั้น</h2>
+            <p class="text-secondary small mt-1">PARATA</p>
+            <div class="d-flex justify-content-center gap-2 mt-2">
+                <span class="badge bg-secondary">Key: G</span>
+                <span class="badge bg-secondary">BPM: 88</span>
+                <span class="badge bg-warning text-dark" id="metroBadge" style="display:none;">Metro ON</span>
+            </div>
+        </div>
+
+        <div class="section-name">Intro</div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Gmaj7</div><div class="lyrics">| / / / | </div></div>
+            <div class="pair"><div class="chord">Em7</div><div class="lyrics"> / / / | </div></div>
+            <div class="pair"><div class="chord">Cmaj7</div><div class="lyrics"> / / / | </div></div>
+            <div class="pair"><div class="chord">Dsus4</div><div class="lyrics"> / </div></div>
+            <div class="pair"><div class="chord">D</div><div class="lyrics"> / |</div></div>
+        </div>
+
+        <div class="section-name">Verse 1</div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Gmaj7</div><div class="lyrics">มองท้องฟ้า</div></div>
+            <div class="pair"><div class="chord"></div><div class="lyrics">ที่มันมืดลง</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Em7</div><div class="lyrics">ใจของฉัน</div></div>
+            <div class="pair"><div class="chord"></div><div class="lyrics">มันคงสลาย</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Cmaj7</div><div class="lyrics">ความเจ็บช้ำ</div></div>
+            <div class="pair"><div class="chord"></div><div class="lyrics">ที่เธอฝากไว้</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord"></div><div class="lyrics">มันทำ</div></div>
+            <div class="pair"><div class="chord">Dsus4</div><div class="lyrics">ลายข้างใน</div></div>
+            <div class="pair"><div class="chord"></div><div class="lyrics">ไม่</div></div>
+            <div class="pair"><div class="chord">D</div><div class="lyrics">เหลือ</div></div>
+        </div>
+
+        <div class="section-name">Pre-Chorus</div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Am7</div><div class="lyrics">ยิ่งพยายาม</div></div>
+            <div class="pair"><div class="chord"></div><div class="lyrics">จะ</div></div>
+            <div class="pair"><div class="chord">Bm7</div><div class="lyrics">ลบเลือน</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Cmaj7</div><div class="lyrics">ภาพเดิมยิ่งย้อน</div></div>
+            <div class="pair"><div class="chord"></div><div class="lyrics">มา</div></div>
+            <div class="pair"><div class="chord">D</div><div class="lyrics">เตือนเสมอ</div></div>
+        </div>
+
+        <div class="section-name">Chorus</div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">G</div><div class="lyrics">ยังเป็นเธอคนเดิม</div></div>
+            <div class="pair"><div class="chord"></div><div class="lyrics">ในใจ</div></div>
+            <div class="pair"><div class="chord">D/F#</div><div class="lyrics">ฉัน</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord"></div><div class="lyrics">ไม่ว่าวันเว</div></div>
+            <div class="pair"><div class="chord">Em7</div><div class="lyrics">ลาจะเปลี่ยน</div></div>
+            <div class="pair"><div class="chord"></div><div class="lyrics">ไปแค่</div></div>
+            <div class="pair"><div class="chord">G/D</div><div class="lyrics">ไหน</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord"></div><div class="lyrics">ยังรอ</div></div>
+            <div class="pair"><div class="chord">Cmaj7</div><div class="lyrics">คอยวันที่เธอ</div></div>
+            <div class="pair"><div class="chord"></div><div class="lyrics">จะกลับคืน</div></div>
+            <div class="pair"><div class="chord">Bm7</div><div class="lyrics">ใจ</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord"></div><div class="lyrics">คน</div></div>
+            <div class="pair"><div class="chord">Am7</div><div class="lyrics">เดียวที่ฉัน</div></div>
+            <div class="pair"><div class="chord"></div><div class="lyrics">มีให้คือเธอเท่า</div></div>
+            <div class="pair"><div class="chord">Dsus4</div><div class="lyrics">นั้</div></div>
+            <div class="pair"><div class="chord">D</div><div class="lyrics">น</div></div>
+        </div>
+
+        <div class="section-name">Verse 2</div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Gmaj7</div><div class="lyrics">เสียงเพลงรักกลาย</div></div>
+            <div class="pair"><div class="chord"></div><div class="lyrics">เป็นเพลงเศร้า</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Em7</div><div class="lyrics">บาดลึกลงในใจที่ร้าว</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Cmaj7</div><div class="lyrics">ไม่มีแล้วคำว่าสองเรา</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord"></div><div class="lyrics">มีแค่</div></div>
+            <div class="pair"><div class="chord">Dsus4</div><div class="lyrics">เงาของความ</div></div>
+            <div class="pair"><div class="chord"></div><div class="lyrics">ผิด</div></div>
+            <div class="pair"><div class="chord">D</div><div class="lyrics">หวัง</div></div>
+        </div>
+
+        <div class="section-name">Pre-Chorus</div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Am7</div><div class="lyrics">ยิ่งพยายามจะ</div></div>
+            <div class="pair"><div class="chord">Bm7</div><div class="lyrics">ลบเลือน</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Cmaj7</div><div class="lyrics">ภาพเดิมยิ่งย้อนมา</div></div>
+            <div class="pair"><div class="chord">D</div><div class="lyrics">เตือนเสมอ</div></div>
+        </div>
+
+        <div class="section-name">Chorus</div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">G</div><div class="lyrics">ยังเป็นเธอคนเดิมในใจ</div></div>
+            <div class="pair"><div class="chord">D/F#</div><div class="lyrics">ฉัน</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord"></div><div class="lyrics">ไม่ว่าวันเว</div></div>
+            <div class="pair"><div class="chord">Em7</div><div class="lyrics">ลาจะเปลี่ยนไปแค่</div></div>
+            <div class="pair"><div class="chord">G/D</div><div class="lyrics">ไหน</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord"></div><div class="lyrics">ยังรอ</div></div>
+            <div class="pair"><div class="chord">Cmaj7</div><div class="lyrics">คอยวันที่เธอจะกลับคืน</div></div>
+            <div class="pair"><div class="chord">Bm7</div><div class="lyrics">ใจ</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord"></div><div class="lyrics">คน</div></div>
+            <div class="pair"><div class="chord">Am7</div><div class="lyrics">เดียวที่ฉันมีให้คือเธอเท่า</div></div>
+            <div class="pair"><div class="chord">Dsus4</div><div class="lyrics">นั้</div></div>
+            <div class="pair"><div class="chord">D</div><div class="lyrics">น</div></div>
+
+        <div class="section-name">Bridge</div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Em7</div><div class="lyrics">ตะโกนร้องขอให้เธอ</div></div>
+            <div class="space-block"></div>
+            <div class="pair"><div class="chord">Bm7</div><div class="lyrics">กลับมา</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Cmaj7</div><div class="lyrics">แลก</div></div>
+            <div class="pair"><div class="chord">G</div><div class="lyrics">ด้วยน้ำตาที่</div></div>
+            <div class="pair"><div class="chord">D/F#</div><div class="lyrics">มี</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Em7</div><div class="lyrics">จะเจ็บกว่านี้ก็</div></div>
+            <div class="pair"><div class="chord">Bm7</div><div class="lyrics">ยอม</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord"></div><div class="lyrics">ขอแค่</div></div>
+            <div class="pair"><div class="chord">Cmaj7</div><div class="lyrics">มีเธอ...</div></div>
+            <div class="pair"><div class="chord">D</div><div class="lyrics">(หยุด)</div></div>
+        </div>
+
+        <div class="section-name">Chorus</div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">G</div><div class="lyrics">ยังเป็นเธอคนเดิมในใจ</div></div>
+            <div class="pair"><div class="chord">D/F#</div><div class="lyrics">ฉัน</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord"></div><div class="lyrics">ไม่ว่าวันเว</div></div>
+            <div class="pair"><div class="chord">Em7</div><div class="lyrics">ลาจะเปลี่ยนไปแค่</div></div>
+            <div class="pair"><div class="chord">G/D</div><div class="lyrics">ไหน</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord"></div><div class="lyrics">ยังรอ</div></div>
+            <div class="pair"><div class="chord">Cmaj7</div><div class="lyrics">คอยวันที่เธอจะกลับคืน</div></div>
+            <div class="pair"><div class="chord">Bm7</div><div class="lyrics">ใจ</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord"></div><div class="lyrics">คน</div></div>
+            <div class="pair"><div class="chord">Am7</div><div class="lyrics">เดียวที่ฉันมีให้คือเธอเท่า</div></div>
+            <div class="pair"><div class="chord">Dsus4</div><div class="lyrics">นั้</div></div>
+            <div class="pair"><div class="chord">D</div><div class="lyrics">น</div></div>
+        
+        <div class="section-name">Outro</div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord"></div><div class="lyrics">คือเธอเท่า</div></div>
+            <div class="pair"><div class="chord">Cmaj7</div><div class="lyrics">นั้น</div></div>
+            <div class="space-block"></div>
+            <div class="pair"><div class="chord"></div><div class="lyrics">แค่เธอคน</div></div>
+            <div class="pair"><div class="chord">G</div><div class="lyrics">เดียว</div></div>
+        </div>
+        <div class="lyric-line">
+            <div class="pair"><div class="chord">Cmaj7</div><div class="lyrics">| Solo | </div></div>
+            <div class="pair"><div class="chord">D</div><div class="lyrics">Solo | </div></div>
+            <div class="pair"><div class="chord">G</div><div class="lyrics">End |</div></div>
+        </div>
+
+        <br><br><br>
+    </div>
+
+    <div class="control-bar">
+        <div class="row g-2 align-items-center">
+            <div class="col-3 text-center">
+                <button id="toggleBtn" class="btn btn-play-lg" onclick="toggleScroll()">
+                    <i class="fas fa-play" id="playIcon"></i>
+                </button>
+            </div>
+            <div class="col-9">
+                <div class="row g-2">
+                    <div class="col-12">
+                        <div class="control-panel">
+                            <div class="d-flex justify-content-between text-secondary" style="font-size: 0.7rem;">
+                                <span>SPEED</span><span id="speedValDisplay" class="text-white">10</span>
+                            </div>
+                            <input type="range" id="speedRange" min="1" max="50" value="10" oninput="updateSpeed()">
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="control-panel d-flex flex-row align-items-center justify-content-between py-2">
+                            <span class="text-white small fw-bold">KEY</span>
+                            <div class="d-flex align-items-center bg-black rounded-pill p-1 border border-secondary">
+                                <button class="btn btn-sm btn-link text-white" onclick="transpose(-1)"><i class="fas fa-minus"></i></button>
+                                <span id="transposeDisplay" class="mx-3 fw-bold text-warning" style="min-width: 25px; text-align: center;">0</span>
+                                <button class="btn btn-sm btn-link text-white" onclick="transpose(1)"><i class="fas fa-plus"></i></button>
+                            </div>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="resetSettings()" style="font-size: 0.7rem;">Reset</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const STORAGE_KEY = 'chordPro_Fixed_Final_V2';
+        let settings = { transpose: 0, speed: 10, fontSize: 18 };
+        let wakeLock = null;
+        let scrollInterval;
+        let isScrolling = false;
+        
+        // --- Init ---
+        document.addEventListener('DOMContentLoaded', () => {
+            loadSettings();
+            document.querySelectorAll('.chord').forEach(el => {
+                if(el.innerText.trim() !== "") el.setAttribute('data-original', el.innerText);
+            });
+            applyTranspose(settings.transpose);
+            document.getElementById('speedRange').value = settings.speed;
+            document.getElementById('speedValDisplay').innerText = settings.speed;
+            document.documentElement.style.setProperty('--base-font-size', settings.fontSize + 'px');
+        });
+
+        // --- Wake Lock ---
+        async function requestWakeLock() {
+            try {
+                if ('wakeLock' in navigator) {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                    wakeLock.addEventListener('release', () => console.log('Released'));
+                }
+            } catch (err) { console.error(err); }
+        }
+
+        // --- Auto Scroll ---
+        const toggleBtn = document.getElementById('toggleBtn');
+        const playIcon = document.getElementById('playIcon');
+        const speedRange = document.getElementById('speedRange');
+
+        function toggleScroll() { isScrolling ? stopScroll() : startScroll(); }
+
+        function startScroll() {
+            isScrolling = true; requestWakeLock();
+            toggleBtn.style.background = "#dc3545"; // Red
+            playIcon.classList.replace('fa-play', 'fa-pause');
+            let delay = 105 - (parseInt(speedRange.value) * 2); 
+            scrollInterval = setInterval(() => {
+                window.scrollBy(0, 1);
+                if ((window.innerHeight + window.scrollY) >= document.body.offsetHeight) stopScroll();
+            }, delay);
+        }
+
+        function stopScroll() {
+            isScrolling = false; clearInterval(scrollInterval);
+            if (wakeLock) { wakeLock.release(); wakeLock = null; }
+            toggleBtn.style.background = "#ffc107"; // Yellow
+            playIcon.classList.replace('fa-pause', 'fa-play');
+        }
+
+        function updateSpeed() {
+            settings.speed = speedRange.value;
+            document.getElementById('speedValDisplay').innerText = settings.speed;
+            saveSettings();
+            if (isScrolling) { clearInterval(scrollInterval); startScroll(); }
+        }
+
+        // --- Transpose ---
+        const sharpScale = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+        const flatMap = {'Db':'C#', 'Eb':'D#', 'Gb':'F#', 'Ab':'G#', 'Bb':'A#'};
+
+        function transpose(step) {
+            settings.transpose += step;
+            applyTranspose(settings.transpose);
+            saveSettings();
+        }
+
+        function applyTranspose(steps) {
+            let displayVal = steps > 0 ? "+" + steps : steps;
+            document.getElementById('transposeDisplay').innerText = displayVal;
+            document.querySelectorAll('.chord').forEach(el => {
+                const originalChord = el.getAttribute('data-original');
+                if (originalChord) el.innerText = transposeChord(originalChord, steps);
+            });
+        }
+
+        function transposeChord(chord, steps) {
+            let parts = chord.split('/');
+            let newChord = transformNote(parts[0], steps);
+            if (parts.length > 1) newChord += '/' + transformNote(parts[1], steps);
+            return newChord;
+        }
+
+        function transformNote(noteComplex, steps) {
+            let match = noteComplex.match(/^([A-G][#b]?)(.*)$/);
+            if (!match) return noteComplex;
+            let index = sharpScale.indexOf(match[1]);
+            if (index === -1 && flatMap[match[1]]) index = sharpScale.indexOf(flatMap[match[1]]);
+            if (index === -1) return noteComplex;
+            let newIndex = (index + steps) % 12;
+            if (newIndex < 0) newIndex += 12;
+            return sharpScale[newIndex] + match[2];
+        }
+
+        // --- Utilities ---
+        let audioContext = null; let metronomeInterval = null; let isMetronomeOn = false;
+        function toggleMetronome() {
+            const btn = document.getElementById('btnMetronome');
+            const badge = document.getElementById('metroBadge');
+            if (isMetronomeOn) {
+                clearInterval(metronomeInterval); isMetronomeOn = false;
+                btn.classList.remove('active'); badge.style.display = 'none';
+            } else {
+                if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                isMetronomeOn = true; btn.classList.add('active'); badge.style.display = 'inline-block';
+                playClick();
+                metronomeInterval = setInterval(playClick, (60 / 88) * 1000);
+            }
+        }
+        function playClick() {
+            const osc = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            osc.connect(gainNode); gainNode.connect(audioContext.destination);
+            osc.frequency.value = 1000; gainNode.gain.value = 0.5;
+            osc.start(); osc.stop(audioContext.currentTime + 0.1);
+        }
+
+        function adjustFont(change) {
+            settings.fontSize += change;
+            if(settings.fontSize > 24) settings.fontSize = 14;
+            document.documentElement.style.setProperty('--base-font-size', settings.fontSize + 'px');
+            saveSettings();
+        }
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+            else if (document.exitFullscreen) document.exitFullscreen();
+        }
+        function toggleYoutube() {
+            const yt = document.getElementById('youtubeContainer');
+            yt.style.display = (yt.style.display === 'block') ? 'none' : 'block';
+        }
+        function saveSettings() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+            const toast = document.getElementById('toast');
+            toast.classList.add('toast-show');
+            setTimeout(() => toast.classList.remove('toast-show'), 1500);
+        }
+        function loadSettings() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) settings = JSON.parse(saved);
+        }
+        function resetSettings() {
+            localStorage.removeItem(STORAGE_KEY);
+            location.reload();
+        }
+    </script>
+</body>
+</html>
